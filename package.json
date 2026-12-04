@@ -4,7 +4,9 @@
   "description": "Track internship applications through every stage, with deadlines, history and reminders",
   "type": "module",
   "engines": { "node": ">=22.13" },
-  "scripts": {
+    "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
