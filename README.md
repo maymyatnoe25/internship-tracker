@@ -10,7 +10,7 @@ or remember what happened at each stage.
 
 - [x] **Step 1: core model.** Validated input, legal pipeline, SQLite storage with status history, 30 tests.
 - [x] **Step 2: REST API.** Eight endpoints, consistent JSON errors, 46 tests in total.
-- [ ] Step 3: deadline and follow-up reminders
+- [x] **Step 3: reminders.** Overdue and upcoming deadlines, follow-up nudges, status summary. 63 tests in total.
 - [ ] Step 4: CSV export
 - [ ] Step 5: web interface
 - [ ] Step 6: CI, Docker, final README
@@ -39,6 +39,8 @@ Set `PORT` or `DB_PATH` to change the port or data file.
 | `DELETE /applications/:id` | Delete an application |
 | `POST /applications/:id/status` | Move it along the pipeline, with an optional note |
 | `GET /applications/:id/history` | Show every status change |
+| `GET /reminders` | Overdue deadlines, deadlines due soon, and applications that need a follow-up. Optional `?days=7` and `?staleDays=7` |
+| `GET /summary` | How many applications are in each status |
 
 Errors always look like `{ "error": { "code": "validation_error", "message": "...", "issues": [...] } }`.
 Status codes: 400 invalid input, 404 not found, 409 illegal status move.
@@ -56,3 +58,7 @@ Status codes: 400 invalid input, 404 not found, 409 illegal status move.
 - **The clock is injected** into the repository, so tests control "today" instead of depending on the real date.
 - **One place for errors.** Routes just call the repository. A single function maps domain errors to HTTP codes, so
   every endpoint reports problems the same way and internal details never reach the client.
+  - **Reminder logic is a pure function** (`src/reminders.ts`): it takes applications plus "today" and returns the reminders,
+  with no database or clock inside, so it is tested directly, including the edge days (exactly 7 days, month ends, leap years).
+- **Rules:** a deadline only matters while an application is still in `wishlist`. A follow-up is suggested after 7 quiet days
+  in `applied`, `online_assessment` or `interview`. Any edit counts as activity.
