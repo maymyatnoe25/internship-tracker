@@ -9,7 +9,7 @@ or remember what happened at each stage.
 ## Status
 
 - [x] **Step 1: core model.** Validated input, legal pipeline, SQLite storage with status history, 30 tests.
-- [ ] Step 2: REST API
+- [x] **Step 2: REST API.** Eight endpoints, consistent JSON errors, 46 tests in total.
 - [ ] Step 3: deadline and follow-up reminders
 - [ ] Step 4: CSV export
 - [ ] Step 5: web interface
@@ -22,7 +22,26 @@ Requires Node.js 22.13 or newer. In a terminal, run these three commands:
     npm install
     npm run typecheck
     npm test
+## Run the API
 
+    npm start
+
+The API runs at http://127.0.0.1:3000 and saves data to `tracker.db`. It only accepts connections from your own computer.
+Set `PORT` or `DB_PATH` to change the port or data file.
+
+| Method and path | What it does |
+|---|---|
+| `GET /health` | Check the server is running |
+| `GET /applications` | List applications. Optional `?status=applied` and `?q=experian` |
+| `POST /applications` | Add an application |
+| `GET /applications/:id` | Show one application |
+| `PATCH /applications/:id` | Edit fields (send `null` to clear one) |
+| `DELETE /applications/:id` | Delete an application |
+| `POST /applications/:id/status` | Move it along the pipeline, with an optional note |
+| `GET /applications/:id/history` | Show every status change |
+
+Errors always look like `{ "error": { "code": "validation_error", "message": "...", "issues": [...] } }`.
+Status codes: 400 invalid input, 404 not found, 409 illegal status move.
 ## Design notes
 
 - **One legal pipeline** (`src/domain.ts`). The status can only move along allowed paths (for example `interview` to `offer`,
@@ -35,3 +54,5 @@ Requires Node.js 22.13 or newer. In a terminal, run these three commands:
 - **Status changes are transactional** and guarded with `WHERE status = <the status I read>`, so two changes cannot silently
   overwrite each other.
 - **The clock is injected** into the repository, so tests control "today" instead of depending on the real date.
+- **One place for errors.** Routes just call the repository. A single function maps domain errors to HTTP codes, so
+  every endpoint reports problems the same way and internal details never reach the client.
