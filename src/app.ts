@@ -4,6 +4,8 @@ import { STATUSES, parseNewApplication, parseStatusChange, parseUpdateApplicatio
 import type { Status } from './domain.js';
 import { ValidationError } from './errors.js';
 import { Router } from './http.js';
+import { buildReminders, summarise } from './reminders.js';
+import { localDate } from './repo.js';
 import type { ApplicationRepo, ListFilter } from './repo.js';
 
 /** Turn the :id from the URL into a number, or reject it with a 400. */
@@ -30,7 +32,19 @@ function parseListFilter(query: URLSearchParams): ListFilter {
   return filter;
 }
 
-export function createApp(repo: ApplicationRepo): Server {
+/** Read a whole-number query setting such as ?days=14, with a default and allowed range. */
+function parseIntParam(query: URLSearchParams, name: string, fallback: number, min: number, max: number): number {
+  const raw = query.get(name);
+  if (raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < min || n > max) {
+    throw new ValidationError([{ field: name, message: `must be a whole number from ${min} to ${max}` }]);
+  }
+  return n;
+}
+
+/** `clock` supplies "now". Tests pass a fixed clock so reminders do not depend on the real date. */
+export function createApp(repo: ApplicationRepo, clock: () => Date = () => new Date()): Server {
   const router = new Router();
 
   router.add('GET', '/health', () => ({ status: 200, body: { status: 'ok' } }));
@@ -68,6 +82,20 @@ export function createApp(repo: ApplicationRepo): Server {
   router.add('GET', '/applications/:id/history', (ctx) => ({
     status: 200,
     body: repo.history(parseId(ctx.params.id)),
+  }));
+
+  router.add('GET', '/reminders', (ctx) => ({
+    status: 200,
+    body: buildReminders(repo.list(), {
+      today: localDate(clock()),
+      dueWithinDays: parseIntParam(ctx.query, 'days', 7, 1, 90),
+      staleAfterDays: parseIntParam(ctx.query, 'staleDays', 7, 1, 90),
+    }),
+  }));
+
+  router.add('GET', '/summary', () => ({
+    status: 200,
+    body: summarise(repo.list()),
   }));
 
   return createServer((req, res) => {
