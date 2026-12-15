@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { STATUSES, parseNewApplication, parseStatusChange, parseUpdateApplication } from './domain.js';
 import type { Status } from './domain.js';
 import { ValidationError } from './errors.js';
+import { applicationsToCsv } from './export.js';
 import { Router } from './http.js';
 import { buildReminders, summarise } from './reminders.js';
 import { localDate } from './repo.js';
@@ -92,7 +93,14 @@ export function createApp(repo: ApplicationRepo, clock: () => Date = () => new D
       staleAfterDays: parseIntParam(ctx.query, 'staleDays', 7, 1, 90),
     }),
   }));
-
+    router.add('GET', '/export/applications.csv', (ctx) => ({
+    status: 200,
+    file: {
+      contentType: 'text/csv; charset=utf-8',
+      filename: `applications-${localDate(clock())}.csv`,
+      content: applicationsToCsv(repo.list(parseListFilter(ctx.query))),
+    },
+  }));
   router.add('GET', '/summary', () => ({
     status: 200,
     body: summarise(repo.list()),

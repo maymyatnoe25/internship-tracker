@@ -19,10 +19,11 @@ export interface Ctx {
   body: unknown; // parsed JSON body, or undefined if there was none
 }
 
-/** What a handler returns: a status code and an optional JSON body. */
+/** What a handler returns: a status code, plus either a JSON body or a file to download. */
 export interface Reply {
   status: number;
-  body?: unknown;
+  body?: unknown; // sent as JSON
+  file?: { contentType: string; filename: string; content: string }; // sent as a download
 }
 
 export type Handler = (ctx: Ctx) => Reply | Promise<Reply>;
@@ -78,16 +79,15 @@ export class Router {
       }
       const body = await readJsonBody(req);
       const reply = await found.route.handler({ params: found.params, query: url.searchParams, body });
-      send(res, reply.status, reply.body);
+      send(res, reply);
     } catch (err) {
-      const { status, body } = toErrorResponse(err);
-      send(res, status, body);
+      send(res, toErrorResponse(err));
     }
   }
 }
 
 /** One place that turns any error into a clean HTTP response. */
-function toErrorResponse(err: unknown): { status: number; body: unknown } {
+function toErrorResponse(err: unknown): Reply {
   if (err instanceof HttpError) {
     return { status: err.status, body: { error: { code: err.code, message: err.message } } };
   }
@@ -121,9 +121,21 @@ async function readJsonBody(req: IncomingMessage): Promise<unknown> {
   }
 }
 
-function send(res: ServerResponse, status: number, body?: unknown): void {
-  const payload = body === undefined ? '' : JSON.stringify(body);
-  res.writeHead(status, {
+function send(res: ServerResponse, reply: Reply): void {
+  if (reply.file) {
+    const { contentType, filename, content } = reply.file;
+    res.writeHead(reply.status, {
+      'content-type': contentType,
+      'content-disposition': `attachment; filename="${filename}"`, // makes the browser download it
+      'content-length': Buffer.byteLength(content),
+      'cache-control': 'no-store', // personal data: do not let browsers or proxies keep a copy
+      'x-content-type-options': 'nosniff', // browser must treat it as CSV, never guess "HTML"
+    });
+    res.end(content);
+    return;
+  }
+  const payload = reply.body === undefined ? '' : JSON.stringify(reply.body);
+  res.writeHead(reply.status, {
     'content-type': 'application/json; charset=utf-8',
     'content-length': Buffer.byteLength(payload),
   });
