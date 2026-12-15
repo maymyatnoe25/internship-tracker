@@ -11,7 +11,7 @@ or remember what happened at each stage.
 - [x] **Step 1: core model.** Validated input, legal pipeline, SQLite storage with status history, 30 tests.
 - [x] **Step 2: REST API.** Eight endpoints, consistent JSON errors, 46 tests in total.
 - [x] **Step 3: reminders.** Overdue and upcoming deadlines, follow-up nudges, status summary. 63 tests in total.
-- [ ] Step 4: CSV export
+- [x] **Step 4: CSV export.** Spreadsheet download with correct quoting and CSV-injection protection. 82 tests in total.
 - [ ] Step 5: web interface
 - [ ] Step 6: CI, Docker, final README
 
@@ -41,7 +41,7 @@ Set `PORT` or `DB_PATH` to change the port or data file.
 | `GET /applications/:id/history` | Show every status change |
 | `GET /reminders` | Overdue deadlines, deadlines due soon, and applications that need a follow-up. Optional `?days=7` and `?staleDays=7` |
 | `GET /summary` | How many applications are in each status |
-
+| `GET /export/applications.csv` | Download applications as a CSV file. Supports the same `?status=` and `?q=` filters as the list |
 Errors always look like `{ "error": { "code": "validation_error", "message": "...", "issues": [...] } }`.
 Status codes: 400 invalid input, 404 not found, 409 illegal status move.
 ## Design notes
@@ -62,3 +62,10 @@ Status codes: 400 invalid input, 404 not found, 409 illegal status move.
   with no database or clock inside, so it is tested directly, including the edge days (exactly 7 days, month ends, leap years).
 - **Rules:** a deadline only matters while an application is still in `wishlist`. A follow-up is suggested after 7 quiet days
   in `applied`, `online_assessment` or `interview`. Any edit counts as activity.
+  - **CSV injection is neutralised.** A cell starting with `=`, `+`, `-` or `@` would run as a formula in Excel, so such cells
+  get a leading apostrophe. Trade-off: a note that legitimately starts with `-` shows an apostrophe.
+- **CSV is written to the standard:** fields containing commas, quotes or line breaks are quoted, quotes are doubled, rows
+  end in CRLF, and a UTF-8 marker keeps non-English characters correct in Excel. A round-trip test proves tricky values
+  survive being written and read back.
+- **Download responses are locked down:** `Content-Disposition: attachment`, `nosniff` and `no-store`, and the file name is
+  built by the server, never from user input.
